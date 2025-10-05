@@ -31,8 +31,11 @@ import {
 import { RoomData } from "../data/roomData";
 import { toast } from "@/hooks/use-toast";
 
+// ✅ Configurable constants
+const API_ENDPOINT = "/.netlify/functions/sendEmail"; // fixed endpoint
 const PHONE_REGEX = /^\+?[0-9]{10,13}$/;
 
+// ✅ Validation schema
 const formSchema = z
   .object({
     fullName: z.string().min(2, "Name must be at least 2 characters"),
@@ -77,54 +80,60 @@ const BookingForm: React.FC<BookingFormProps> = ({ preselectedRoom }) => {
 
   const roomPrice = watchedRoomType ? RoomData[watchedRoomType].price : "";
 
- const handleSubmit = async (data: FormData) => {
-  setLoading(true);
-  try {
-    const bookingData = {
-      fullName: data.fullName,        // ✅ keep as fullName
-      email: data.email,
-      phoneNumber: data.phoneNumber,  // ✅ keep as phoneNumber
-      roomType: data.roomType,
-      numberOfGuests: data.numberOfGuests,
-      checkIn: formatISO(data.checkIn),
-      checkOut: formatISO(data.checkOut),
-      price: roomPrice,
-    };
+  // ✅ Submit handler
+  const handleSubmit = async (data: FormData) => {
+    setLoading(true);
+    try {
+      const bookingData = {
+        customerName: data.fullName, // renamed
+        email: data.email,
+        customerPhone: data.phoneNumber, // renamed
+        roomType: data.roomType,
+        numberOfGuests: data.numberOfGuests,
+        formattedCheckIn: formatISO(data.checkIn), // renamed
+        formattedCheckOut: formatISO(data.checkOut), // renamed
+        price: roomPrice,
+      };
 
-    const res = await fetch("http://localhost:5000/api/book", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(bookingData),
-    });
-
-    const result = await res.json();
-
-    if (res.ok && result.success) {
-      toast({
-        title: "Booking Successful",
-        description: `Thank you ${bookingData.fullName}! Your booking for ${bookingData.roomType} (${roomPrice}) is confirmed.`,
+      const res = await fetch(API_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(bookingData),
       });
-      form.reset();
-      setSelectedRoom(preselectedRoom || "");
-    } else {
+
+      let result: any = {};
+      try {
+        result = await res.json();
+      } catch {
+        // avoid crash if response has no JSON
+        result = {};
+      }
+
+      if (res.ok) {
+        toast({
+          title: "Booking Successful",
+          description: `Thank you ${bookingData.customerName}! Your booking for ${bookingData.roomType} (${roomPrice}) is confirmed.`,
+        });
+        form.reset();
+        setSelectedRoom(preselectedRoom || "");
+      } else {
+        toast({
+          title: "Booking Failed",
+          description: result.message || "Something went wrong. Please try again.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
+      console.error("❌ Booking submission error:", error);
       toast({
         title: "Booking Failed",
-        description: result.message || "Something went wrong. Please try again.",
+        description: "Unable to submit booking. Please try again later.",
         variant: "destructive",
       });
+    } finally {
+      setLoading(false);
     }
-  } catch (error) {
-    console.error("❌ Booking submission error:", error);
-    toast({
-      title: "Booking Failed",
-      description: "Unable to submit booking. Please try again later.",
-      variant: "destructive",
-    });
-  } finally {
-    setLoading(false);
-  }
-};
-
+  };
 
   return (
     <div className="w-full max-w-md mx-auto">
@@ -218,12 +227,7 @@ const BookingForm: React.FC<BookingFormProps> = ({ preselectedRoom }) => {
               <FormItem>
                 <FormLabel>Number of Guests</FormLabel>
                 <FormControl>
-                  <Input
-                    type="number"
-                    {...field}
-                    min={1}
-                    max={maxGuests}
-                  />
+                  <Input type="number" {...field} min={1} max={maxGuests} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
